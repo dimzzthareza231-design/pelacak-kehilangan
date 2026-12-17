@@ -11,7 +11,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12-00573F)](#menjalankan-dari-kode-sumber)
 [![Lisensi](https://img.shields.io/badge/lisensi-GPL--3.0-FFC72C)](LICENSE)
 
-### [Unduh untuk Windows](https://github.com/dimzzthareza231-design/pelacak-kehilangan/releases/latest/download/PelacakKehilangan.exe)
+[![Unduh untuk Windows](https://img.shields.io/badge/Unduh_untuk_Windows-00573F?style=for-the-badge)](https://github.com/dimzzthareza231-design/pelacak-kehilangan/releases/latest/download/PelacakKehilangan.exe)
 
 Satu berkas, sekitar 29 MB, tanpa pemasangan dan tanpa akun
 
@@ -63,14 +63,6 @@ Satu pencarian diteruskan ke mesin pencari, media sosial, situs jual beli, dan b
 
 ## Cara pakai
 
-```mermaid
-flowchart LR
-    A[Catat barang<br>dan kejadian] --> B[Cari internet<br>dan OSINT]
-    B --> C[Simpan temuan<br>sebagai petunjuk]
-    C --> D[Cetak PDF<br>ringkasan kasus]
-    D --> E[Serahkan<br>ke penyidik]
-```
-
 1. [Unduh aplikasinya](https://github.com/dimzzthareza231-design/pelacak-kehilangan/releases/latest/download/PelacakKehilangan.exe), lalu klik dua kali.
 2. Catat barang di **Barang hilang**, kemudian isi waktu, tempat, dan kota di **Berkas laporan**.
 3. Buka **Cari internet** dan klik **Cari seluruh kasus**. Ulangi setiap hari.
@@ -82,7 +74,7 @@ flowchart LR
 
 ## Spesifikasi
 
-| | |
+| Hal | Keterangan |
 |---|---|
 | **Sistem** | Windows 10 atau 11, 64-bit. Diuji di Windows 11 |
 | **Ukuran** | Satu berkas `.exe`, sekitar 29 MB |
