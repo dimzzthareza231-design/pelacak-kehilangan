@@ -85,7 +85,7 @@ Satu pencarian diteruskan ke mesin pencari, media sosial, situs jual beli, dan b
 |---|---|
 | **Sistem** | Windows 10 atau 11, 64-bit. Diuji di Windows 11 |
 | **Ukuran** | Satu berkas `.exe`, sekitar 29 MB |
-| **Waktu buka** | Sekitar 1,4 detik di komputer pengujian |
+| **Waktu buka** | Sekitar 1,4 sampai 2,3 detik di komputer pengujian |
 | **Memori** | Sekitar 81 MB saat baru dibuka |
 | **Bahasa tampilan** | Indonesia |
 | **Teknologi** | Python 3.12, PyQt6 (Qt 6.12), SQLite, Pillow, pywebview |
