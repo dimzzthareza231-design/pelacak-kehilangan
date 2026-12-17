@@ -163,6 +163,20 @@ class DataRusak(Exception):
     pass
 
 
+def folder_salinan(folder=None):
+    return Path(folder or folder_data()) / "salinan otomatis"
+
+
+def daftar_salinan(folder=None):
+    """Salinan harian, terbaru lebih dulu."""
+    return sorted(folder_salinan(folder).glob("data ????-??-??.db"), reverse=True)
+
+
+def pakai_salinan(berkas):
+    """Jadikan salinan harian sebagai data utama. Dipanggil setelah data rusak disisihkan."""
+    shutil.copy2(berkas, folder_data() / "data.db")
+
+
 def sisihkan_data_rusak():
     """Ganti nama data.db yang rusak supaya data baru bisa dibuat tanpa menghapus apa pun."""
     asal = folder_data() / "data.db"
@@ -254,9 +268,37 @@ class Gudang:
             with zipfile.ZipFile(tujuan, "w", zipfile.ZIP_DEFLATED) as z:
                 z.write(sementara, "data.db")
                 for f in self.bukti.iterdir():
-                    z.write(f, f"bukti/{f.name}")
+                    # Foto, video, dan PDF sudah terkompres; mengompres ulang hanya memperlambat.
+                    z.write(f, f"bukti/{f.name}", zipfile.ZIP_STORED)
         finally:
             sementara.unlink()
+
+    def salin_otomatis(self, simpan=7):
+        """Salinan data harian, tanpa berkas bukti, disimpan beberapa hari terakhir. Data kosong tidak disalin."""
+        if not self.db.execute("SELECT 1 FROM catatan LIMIT 1").fetchone():
+            return None
+        tujuan = folder_salinan(self.folder)
+        tujuan.mkdir(exist_ok=True)
+        berkas = tujuan / f"data {datetime.now():%Y-%m-%d}.db"
+        if not berkas.exists():
+            sementara = berkas.with_suffix(".tmp")
+            salinan = sqlite3.connect(sementara)
+            try:
+                self.db.backup(salinan)
+            finally:
+                salinan.close()
+            sementara.replace(berkas)
+            for lama in daftar_salinan(self.folder)[simpan:]:
+                lama.unlink()
+        return berkas
+
+    def keadaan_lampiran(self, lampiran):
+        """'utuh', 'berubah', atau 'hilang', dengan mencocokkan sidik saat berkas dilampirkan."""
+        try:
+            with (self.bukti / lampiran["berkas"]).open("rb") as f:
+                return "utuh" if hashlib.file_digest(f, "sha256").hexdigest() == lampiran["sha256"] else "berubah"
+        except OSError:
+            return "hilang"
 
     def pulihkan(self, sumber):
         """Ganti seluruh data dengan isi cadangan. Data saat ini dicadangkan dulu; mengembalikan letaknya."""
@@ -310,6 +352,34 @@ def _tabel(baris):
     return f"<table width='100%' border='1' cellspacing='0' cellpadding='4'>{isi}</table>"
 
 
+GAMBAR = (".jpg", ".jpeg", ".png", ".bmp")
+KETERANGAN = {"utuh": "utuh sejak dilampirkan", "berubah": "PERHATIAN: isinya berubah sejak dilampirkan", "hilang": "PERHATIAN: berkasnya tidak ditemukan"}
+
+
+def _lampiran(g, daftar):
+    """Daftar lampiran dengan hasil pemeriksaan sidik, diikuti fotonya."""
+    if not daftar:
+        return ""
+    keadaan = [(x, g.keadaan_lampiran(x)) for x in daftar]
+    h = "<p><b>Lampiran</b></p>" + "".join(
+        f"<p>{_aman(x['nama'])} ({KETERANGAN[k]})<br><span style='font-size:7pt'>SHA-256 {_aman(x['sha256'])}</span></p>" for x, k in keadaan)
+    foto = [x for x, k in keadaan if k != "hilang" and x["berkas"].lower().endswith(GAMBAR)]
+    return h + "".join(f"<p><img src='{(g.bukti / x['berkas']).as_uri()}' {_ukuran(g.bukti / x['berkas'])}><br>{_aman(x['nama'])}</p>" for x in foto)
+
+
+def _ukuran(berkas, lebar=600, tinggi=260):
+    """Batasi foto agar muat di halaman, apa pun bentuknya."""
+    from PIL import Image
+    try:
+        with Image.open(berkas) as im:
+            w, h = im.size
+            if im.getexif().get(274, 1) >= 5:  # foto HP yang disimpan miring
+                w, h = h, w
+    except Exception:  # gambar rusak cukup dibatasi tingginya
+        return f"height='{tinggi}'"
+    return f"width='{lebar}'" if w * tinggi > lebar * h else f"height='{tinggi}'"
+
+
 def html_berkas(g):
     k = g.ambil("kejadian", {})
     barang = g.daftar("barang")
@@ -325,6 +395,7 @@ def html_berkas(g):
         h.append(f"<h3>{_aman(b.get('nama'))}</h3>")
         h.append(_tabel([(l, b.get(x)) for x, l in LABEL_BARANG]
                         + [("Perkiraan nilai", rupiah(b.get("nilai"))), ("Status", b.get("status"))]))
+        h.append(_lampiran(g, b.get("lampiran")))
     h.append(f"<p><b>Total perkiraan kerugian: {rupiah(sum(b.get('nilai') or 0 for b in barang))}</b></p>")
     nomor = g.daftar("nomor")
     if nomor:
@@ -336,11 +407,10 @@ def html_berkas(g):
     if petunjuk:
         h.append("<h2>Petunjuk dan bukti menurut waktu</h2>")
         for p in petunjuk:
-            lampiran = "\n".join(f"{x['nama']} (SHA-256 {x['sha256']})" for x in p.get("lampiran", []))
             h.append(_tabel([("Waktu", p.get("waktu")), ("Judul", p.get("judul")), ("Lokasi", p.get("lokasi")),
                              ("Sumber", p.get("sumber")), ("Tautan", p.get("tautan")),
-                             ("Tingkat keyakinan", p.get("keyakinan")), ("Uraian", p.get("uraian")),
-                             ("Lampiran", lampiran)]) + "<br>")
+                             ("Tingkat keyakinan", p.get("keyakinan")), ("Uraian", p.get("uraian"))])
+                     + _lampiran(g, p.get("lampiran")) + "<br>")
     return "".join(h)
 
 
@@ -348,7 +418,7 @@ def html_selebaran(g, barang, kontak):
     """Selebaran publik. Sengaja tidak memuat rangka, mesin, IMEI, atau data terduga."""
     k = g.ambil("kejadian", {})
     foto = next((x for x in barang.get("lampiran", [])
-                 if x["berkas"].lower().endswith((".jpg", ".jpeg", ".png", ".bmp"))), None)
+                 if x["berkas"].lower().endswith(GAMBAR) and (g.bukti / x["berkas"]).exists()), None)
     gambar = (f"<p align='center'><img src='{(g.bukti / foto['berkas']).as_uri()}' height='300'></p>" if foto else "")
     plat = f"<p align='center' style='font-size:34pt'><b>{_aman(barang['plat'])}</b></p>" if barang.get("plat") else ""
     return (f"{GAYA}<p align='center' style='font-size:44pt;color:#b3261e'><b>DICARI</b></p>"

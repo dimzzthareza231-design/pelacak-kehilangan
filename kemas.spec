@@ -19,9 +19,20 @@ a = Analysis(
 a.binaries = [b for b in a.binaries if not BUANG.search(b[0])]
 a.datas = [d for d in a.datas if not BUANG.search(d[0])]
 pyz = PYZ(a.pure)
+
+# Keterangan yang tampil di Properties > Details.
+from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo,
+                                                 VarStruct, VSVersionInfo)
+VERSI = re.search(r'VERSI = "([\d.]+)"', open(os.path.join(SPECPATH, "versi.py"), encoding="utf-8").read())[1]
+nomor = tuple(int(x) for x in VERSI.split(".")) + (0,)
+info = VSVersionInfo(ffi=FixedFileInfo(filevers=nomor, prodvers=nomor), kids=[
+    StringFileInfo([StringTable("042104B0", [StringStruct(k, v) for k, v in (
+        ("ProductName", "Pelacak Kehilangan"), ("FileDescription", "Pelacak Kehilangan"), ("FileVersion", VERSI),
+        ("ProductVersion", VERSI), ("LegalCopyright", "GPL-3.0"), ("OriginalFilename", "PelacakKehilangan.exe"))])]),
+    VarFileInfo([VarStruct("Translation", [0x0421, 1200])])])
 ikon = "ikon.ico"
 if os.environ.get("KEMAS_FOLDER"):
-    exe = EXE(pyz, a.scripts, name="PelacakKehilangan", console=False, icon=ikon, exclude_binaries=True)
+    exe = EXE(pyz, a.scripts, name="PelacakKehilangan", console=False, icon=ikon, version=info, exclude_binaries=True)
     COLLECT(exe, a.binaries, a.datas, name="PelacakKehilangan")
 else:
-    exe = EXE(pyz, a.scripts, a.binaries, a.datas, name="PelacakKehilangan", console=False, icon=ikon)
+    exe = EXE(pyz, a.scripts, a.binaries, a.datas, name="PelacakKehilangan", console=False, icon=ikon, version=info)

@@ -174,6 +174,7 @@ QToolTip {{ background: {TINTA}; color: white; border: 0; padding: 5px 8px; }}
 #bagian {{ font-family: 'Bahnschrift'; font-size: 13.5pt; font-weight: 600; }}
 #sub {{ color: {REDUP}; }}
 #kartu {{ background: transparent; border: 0; border-top: 1px solid {GARIS}; }}
+#samping #tautan {{ color: {REDUP}; font-size: 9pt; }}
 #angka {{ font-family: 'Bahnschrift'; font-size: 15pt; font-weight: 600; }}
 #kosong {{ background: {HALUS}; border-radius: 10px; padding: 30px; font-size: 11pt; color: {REDUP}; }}
 

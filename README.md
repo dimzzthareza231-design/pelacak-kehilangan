@@ -7,6 +7,7 @@
 **Kumpulkan petunjuk, cari iklan yang cocok, dan siapkan berkas untuk polisi saat motor atau barang Anda hilang.**
 
 [![Rilis](https://img.shields.io/github/v/release/dimzzthareza231-design/pelacak-kehilangan?label=rilis&color=00573F)](https://github.com/dimzzthareza231-design/pelacak-kehilangan/releases/latest)
+[![Tes](https://github.com/dimzzthareza231-design/pelacak-kehilangan/actions/workflows/tes.yml/badge.svg)](https://github.com/dimzzthareza231-design/pelacak-kehilangan/actions/workflows/tes.yml)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-00573F)](#spesifikasi)
 [![Python](https://img.shields.io/badge/Python-3.12-00573F)](#menjalankan-dari-kode-sumber)
 [![Lisensi](https://img.shields.io/badge/lisensi-GPL--3.0-FFC72C)](LICENSE)
@@ -37,7 +38,7 @@ Satu pencarian diteruskan ke mesin pencari, media sosial, situs jual beli, dan b
 - **Alasan selalu terlihat:** plat yang sama, warna, tahun, kota, harga janggal, atau tulisan seperti "STNK only".
 - **Gangguan disisihkan:** suku cadang, iklan dealer, artikel, dan iklan yang diunggah sebelum barang hilang.
 - **Seluruh kasus sekaligus:** satu klik mencari semua barang, plat, dan nomor yang tercatat.
-- **Ingat hasil lama:** hasil yang belum pernah muncul diberi tanda "belum dilihat".
+- **Ingat hasil lama:** hasil yang belum pernah muncul dicetak tebal.
 
 ### OSINT dan CCTV
 
@@ -45,6 +46,12 @@ Satu pencarian diteruskan ke mesin pencari, media sosial, situs jual beli, dan b
 |:---:|:---:|
 | <img src="gambar/osint.png" alt="Halaman OSINT menelusuri plat nomor"> | <img src="gambar/cctv.png" alt="Daftar portal CCTV publik di Jawa Barat"> |
 | Nomor HP, username, email, plat, rekening, tautan, dan metadata foto | 50 portal resmi, ditambah surat permohonan rekaman siap cetak |
+
+### Bukti yang bisa dipertanggungjawabkan
+
+- **Sidik SHA-256** dicatat saat berkas dilampirkan, lalu dicocokkan ulang ketika ringkasan kasus dibuat. Berkas yang berubah atau hilang langsung diberi peringatan.
+- **Foto bukti ikut dicetak** di PDF ringkasan kasus.
+- **Salinan data harian** dibuat otomatis dan disimpan tujuh hari, di luar cadangan lengkap yang bisa Anda buat sendiri.
 
 ### Semua menu
 
@@ -120,6 +127,7 @@ Alat ini tidak disertakan di dalam aplikasi. Masing-masing diunduh dari sumber r
 
 - Data kasus tersimpan di `%USERPROFILE%\PelacakKehilangan`, hanya di komputer Anda dan **tidak terenkripsi**.
 - Kata yang dicari dikirim ke mesin pencari dan situs yang dipakai.
+- Aplikasi hanya menghubungi GitHub saat Anda menekan **Cek pembaruan**. Tidak ada data yang dikumpulkan.
 - Selebaran untuk umum sengaja tidak memuat nomor rangka, nomor mesin, IMEI, atau nomor mencurigakan.
 
 ## Gunakan dengan bertanggung jawab
@@ -165,6 +173,7 @@ python -m venv .venv
 | `alat.py` | Pemasang dan penjalan alat pihak ketiga |
 | `cctv.py` | Daftar portal CCTV dan surat permohonan |
 | `osiris.py` | Jendela peta OSIRIS |
+| `versi.py` | Nomor versi dan pemeriksaan pembaruan |
 | `kemas.spec` | Resep pembuatan `.exe` |
 
 </details>

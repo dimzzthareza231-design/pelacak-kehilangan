@@ -1,7 +1,9 @@
+import os
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import inti
 
@@ -114,8 +116,6 @@ class UjiGudang(unittest.TestCase):
         self.assertFalse((self.g.folder / "keluar.txt").exists())
 
     def test_data_rusak_disisihkan(self):
-        import os
-        from unittest import mock
         with mock.patch.dict(os.environ, PELACAK_DATA=self.tmp.name):
             (Path(self.tmp.name) / "data.db").write_bytes(b"rusak " * 900)
             with self.assertRaises(inti.DataRusak):
@@ -123,6 +123,45 @@ class UjiGudang(unittest.TestCase):
             simpan = inti.sisihkan_data_rusak()
             self.assertEqual(simpan.read_bytes(), b"rusak " * 900)
             inti.Gudang().tutup()
+
+    def test_salinan_otomatis(self):
+        self.assertIsNone(self.g.salin_otomatis())  # data kosong tidak disalin
+        self.g.simpan("barang", MOTOR)
+        tujuan = inti.folder_salinan(self.g.folder)
+        tujuan.mkdir()
+        for i in range(10, 20):
+            (tujuan / f"data 2020-01-{i}.db").write_bytes(b"lama")
+        berkas = self.g.salin_otomatis()
+        semua = inti.daftar_salinan(self.g.folder)
+        self.assertEqual((semua[0], len(semua)), (berkas, 7))
+        with mock.patch.dict(os.environ, PELACAK_DATA=str(Path(self.tmp.name) / "baru")):
+            inti.folder_data().mkdir()
+            inti.pakai_salinan(berkas)
+            g = inti.Gudang()
+            self.assertEqual(g.daftar("barang")[0]["nama"], MOTOR["nama"])
+            g.tutup()
+
+    def test_keutuhan_bukti(self):
+        asal = Path(self.tmp.name) / "a.txt"
+        asal.write_bytes(b"isi")
+        l = self.g.lampirkan(asal)
+        self.assertEqual(self.g.keadaan_lampiran(l), "utuh")
+        self.g.simpan("petunjuk", {"judul": "P", "lampiran": [l]})
+        (self.g.bukti / l["berkas"]).write_bytes(b"diubah")
+        self.assertEqual(self.g.keadaan_lampiran(l), "berubah")
+        self.assertIn("isinya berubah", inti.html_berkas(self.g))
+        (self.g.bukti / l["berkas"]).unlink()
+        self.assertEqual(self.g.keadaan_lampiran(l), "hilang")
+        self.assertIn("tidak ditemukan", inti.html_berkas(self.g))
+
+    def test_ukuran_foto(self):
+        from PIL import Image
+        for ukuran, harap in (((4000, 500), "width='600'"), ((800, 600), "height='260'"), ((500, 4000), "height='260'")):
+            p = Path(self.tmp.name) / "f.png"
+            Image.new("RGB", ukuran).save(p)
+            self.assertEqual(inti._ukuran(p), harap)
+        p.write_bytes(b"rusak")
+        self.assertEqual(inti._ukuran(p), "height='260'")
 
     def test_dokumen(self):
         self.g.simpan("barang", {**MOTOR, "ciri": "<b>lecet</b>"})

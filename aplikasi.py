@@ -24,6 +24,7 @@ import jelajah
 import osint
 import osiris
 import tema
+import versi
 
 # (kunci, label, tipe, pilihan atau contoh)
 KOLOM_BARANG = [
@@ -355,6 +356,14 @@ class Halaman(QWidget):
             QMessageBox.warning(self, "PDF gagal dibuat", "Tutup berkas itu bila sedang terbuka, atau pilih folder lain.")
 
 
+def sejak(waktu, kini=None):
+    """'Hari ini', 'Kemarin', atau '5 hari lalu' dari teks 'YYYY-MM-DD HH:MM'."""
+    if not waktu:
+        return "Belum"
+    hari = ((kini or datetime.now()).date() - datetime.strptime(waktu[:10], "%Y-%m-%d").date()).days
+    return "Hari ini" if hari <= 0 else "Kemarin" if hari == 1 else f"{hari} hari lalu"
+
+
 class HalamanRingkasan(Halaman):
     def __init__(self, j):
         super().__init__(j, "Ringkasan", "Posisi kasus Anda dan langkah berikutnya.")
@@ -422,7 +431,8 @@ class HalamanRingkasan(Halaman):
         kisi.setVerticalSpacing(9)
         self.angka = {}
         for i, (kunci, nama) in enumerate((("rugi", "Nilai belum kembali"), ("barang", "Barang dicari"),
-                                           ("petunjuk", "Petunjuk terkumpul"), ("nomor", "Nomor dicatat"))):
+                                           ("petunjuk", "Petunjuk terkumpul"), ("nomor", "Nomor dicatat"),
+                                           ("layak", "Iklan layak dicek"), ("cari", "Terakhir mencari"))):
             self.angka[kunci] = label("", "angka")
             self.angka[kunci].setAlignment(Qt.AlignmentFlag.AlignRight)
             kisi.addWidget(label(nama), i, 0)
@@ -475,7 +485,7 @@ class HalamanRingkasan(Halaman):
         elif self.berikutnya():
             self.centang[self.berikutnya()].setChecked(True)
         else:
-            self.jendela.buka_halaman("Cari barang")
+            self.jendela.buka_halaman("Cari internet")
 
     def segarkan(self):
         semua = self.g.daftar("barang")
@@ -484,6 +494,9 @@ class HalamanRingkasan(Halaman):
         self.angka["barang"].setText(str(len(dicari)))
         for k in ("nomor", "petunjuk"):
             self.angka[k].setText(str(len(self.g.daftar(k))))
+        cari = self.g.ambil("cari_terakhir", {})
+        self.angka["layak"].setText(str(cari.get("layak", 0)))
+        self.angka["cari"].setText(sejak(cari.get("waktu")))
         n = sum(c.isChecked() for c in self.centang.values())
         self.kemajuan.setText(f"{n} dari {len(LANGKAH)} langkah selesai")
         self.batang.setValue(n)
@@ -514,8 +527,8 @@ class HalamanRingkasan(Halaman):
             self.aksi_langkah.setText("Tandai selesai")
         else:
             self.petunjuk_langkah.setText("Semua langkah selesai")
-            self.langkah.setText("Teruskan memantau iklan barang bekas setiap hari.")
-            self.aksi_langkah.setText("Cari barang")
+            self.langkah.setText(f"Teruskan memantau iklan setiap hari. Pencarian terakhir: {sejak(cari.get('waktu')).lower()}.")
+            self.aksi_langkah.setText("Cari internet")
 
 
 class HalamanTabel(Halaman):
@@ -1316,9 +1329,13 @@ class HalamanInternet(Halaman):
         self.tabel.setRowCount(len(self.tampil))
         for r, h in enumerate(self.tampil):
             n = jelajah.harga(f"{h['judul']} {h['ringkas']}")
-            for c, teks in enumerate((h["judul"], h["platform"], inti.rupiah(n) if n else "–", h["tingkat"] + (", belum dilihat" if h["baru"] else ""))):
+            for c, teks in enumerate((h["judul"], h["platform"], inti.rupiah(n) if n else "–", h["tingkat"])):
                 sel = QTableWidgetItem(teks)
-                sel.setToolTip(teks)
+                sel.setToolTip(teks + ("\nBelum pernah muncul di pencarian sebelumnya" if h["baru"] else ""))
+                if h["baru"]:
+                    huruf = sel.font()
+                    huruf.setBold(True)
+                    sel.setFont(huruf)
                 if c == 3:
                     sel.setIcon(tema.titik(tema.WARNA_STATUS[h["tingkat"]]))
                 self.tabel.setItem(r, c, sel)
@@ -1338,12 +1355,13 @@ class HalamanInternet(Halaman):
         self.isi_sumber()
         self.isi_tabel()
         kuat, baru = (sum(bool(x) for x in y) for y in ([h["tingkat"] != "Lemah" for h in self.hasil], [h["baru"] for h in self.hasil]))
-        ringkas = f"{len(self.hasil)} hasil, {kuat} layak dicek" + (f", {baru} belum pernah muncul di pencarian sebelumnya." if any(self.pernah) else ".")
+        ringkas = f"{len(self.hasil)} hasil, {kuat} layak dicek" + (f", {baru} belum pernah muncul di pencarian sebelumnya (dicetak tebal)." if any(self.pernah) else ".")
         sumber = f"Sumber yang menjawab: {', '.join(n.title() for n, x in self.langkah.items() if x) or 'tidak ada'}."
         self.status.setText("\n".join(x for x in [pesan, f"{ringkas} {sumber}", *dict.fromkeys(self.catatan_akhir)] if x))
         self.g.ingat([k for h in self.hasil for k in h["kunci"]])
         waktu = f"{datetime.now():%Y-%m-%d %H:%M}"
         if self.hasil:
+            self.g.atur("cari_terakhir", {"waktu": waktu, "layak": kuat})
             self.g.atur("hasil_terakhir", {"waktu": waktu, "ringkas": ringkas, "hasil": self.hasil[:400]})
         if not pesan and self.hasil and not self.tak_lengkap:  # pencarian yang terputus tidak dijadikan pembanding
             self.g.atur("riwayat_cari", {**self.g.ambil("riwayat_cari", {}), **{f"{n}|{j}": waktu for n, j in self.tugas}})
@@ -1549,7 +1567,7 @@ class HalamanBerkas(Halaman):
         self.tata.addWidget(f)
         f, t = kartu()
         baris = QHBoxLayout()
-        baris.addWidget(label(f"Data tersimpan di {self.g.folder}, hanya di komputer ini dan tidak terenkripsi.", "sub"), 1)
+        baris.addWidget(label(f"Data tersimpan di {self.g.folder}, hanya di komputer ini dan tidak terenkripsi. Salinan harian dibuat otomatis, tanpa foto bukti.", "sub"), 1)
         baris.addWidget(tombol("Pulihkan…", self.pulihkan))
         baris.addWidget(tombol("Buat cadangan…", self.cadangan))
         t.addLayout(baris)
@@ -1622,7 +1640,10 @@ class Dokumen(QTextDocument):
         if url.isLocalFile():
             baca = QImageReader(url.toLocalFile())
             baca.setAutoTransform(True)
-            return baca.read()
+            gambar = baca.read()
+            if max(gambar.width(), gambar.height()) > 1600:  # cukup tajam untuk cetak, tanpa membuat PDF membengkak
+                gambar = gambar.scaled(1600, 1600, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            return gambar
         return super().loadResource(tipe, url)
 
 
@@ -1637,7 +1658,7 @@ def cetak_pdf(isi, tujuan):
     tulis.setPageLayout(QPageLayout(QPageSize(QPageSize.PageSizeId.A4), QPageLayout.Orientation.Portrait,
                                     QMarginsF(15, 15, 15, 15), QPageLayout.Unit.Millimeter))
     dok = Dokumen()
-    dok.setDocumentMargin(0)
+    dok.setDocumentMargin(6)  # tanpa jarak, tepi foto dari halaman berikutnya bocor sebagai garis tipis
     dok.setHtml(isi)
     dok.setPageSize(tulis.pageLayout().paintRectPixels(96).size().toSizeF())
     dok.print(tulis)
@@ -1658,6 +1679,8 @@ class Jendela(QMainWindow):
         self.setWindowTitle("Pelacak Kehilangan")
         self.resize(1200, 820)
         self.setMinimumSize(960, 600)
+        self.sinyal_versi = Sinyal()
+        self.sinyal_versi.selesai.connect(self.hasil_pembaruan)
         self.bangun()
 
     def bangun(self):
@@ -1731,6 +1754,9 @@ class Jendela(QMainWindow):
         merek.addWidget(label("Pelacak\nKehilangan", "merek"), 1)
         kolom.addLayout(merek)
         kolom.addWidget(self.menu, 1)
+        self.tombol_versi = tombol(f"Versi {versi.VERSI}. Cek pembaruan", self.cek_pembaruan)
+        self.tombol_versi.setObjectName("tautan")
+        kolom.addWidget(self.tombol_versi)
         pusat = QWidget()
         tata = QHBoxLayout(pusat)
         tata.setContentsMargins(0, 0, 0, 0)
@@ -1768,6 +1794,35 @@ class Jendela(QMainWindow):
         i = terpilih[0].data(Qt.ItemDataRole.UserRole)
         self.halaman[i][1].segarkan()
         self.tumpuk.setCurrentIndex(i)
+
+    def cek_pembaruan(self):
+        self.tombol_versi.setEnabled(False)
+        self.tombol_versi.setText("Memeriksa…")
+
+        def jalan():
+            try:
+                hasil = versi.terbaru()
+            except Exception:  # jaringan putus atau GitHub membatasi: cukup dilaporkan sebagai tidak bisa diperiksa
+                hasil = ""
+            self.sinyal_versi.selesai.emit(hasil)
+
+        threading.Thread(target=jalan, daemon=True).start()
+
+    def hasil_pembaruan(self, terbaru):
+        self.tombol_versi.setEnabled(True)
+        self.tombol_versi.setText(f"Versi {versi.VERSI}. Cek pembaruan")
+        if not terbaru:
+            QMessageBox.information(self, "Belum bisa diperiksa", "GitHub tidak bisa dihubungi. Periksa koneksi internet, lalu coba lagi.")
+        elif versi.angka(terbaru) > versi.angka(versi.VERSI):
+            kotak = QMessageBox(QMessageBox.Icon.Information, "Ada versi baru",
+                                f"Versi {terbaru} sudah tersedia. Anda memakai {versi.VERSI}. Data Anda tetap terbaca di versi baru.", parent=self)
+            ya = kotak.addButton("Buka halaman unduhan", QMessageBox.ButtonRole.AcceptRole)
+            kotak.addButton("Nanti", QMessageBox.ButtonRole.RejectRole)
+            kotak.exec()
+            if kotak.clickedButton() is ya:
+                buka(versi.HALAMAN_RILIS)
+        else:
+            QMessageBox.information(self, "Sudah terbaru", f"Anda memakai versi terbaru, {versi.VERSI}.")
 
     def muat_ulang(self):
         """Bangun ulang semua halaman dari data yang baru dipulihkan."""
@@ -1852,15 +1907,20 @@ def buka_gudang():
     try:
         return inti.Gudang()
     except inti.DataRusak:
+        salinan = inti.daftar_salinan()
         kotak = QMessageBox(QMessageBox.Icon.Warning, "Data tidak bisa dibuka",
-                            f"Berkas data di {inti.folder_data()} rusak dan tidak bisa dibaca.\n\nAnda bisa mulai dengan data kosong. "
-                            "Berkas yang rusak tetap disimpan. Bila punya cadangan, pulihkan lewat menu Berkas laporan.")
+                            f"Berkas data di {inti.folder_data()} rusak dan tidak bisa dibaca. Berkas itu tetap disimpan, apa pun pilihan Anda.\n\n"
+                            + ("Aplikasi punya salinan otomatis yang bisa langsung dipakai." if salinan else
+                               "Anda bisa mulai dengan data kosong. Bila punya cadangan, pulihkan lewat menu Berkas laporan."))
+        pakai = kotak.addButton(f"Pakai salinan {salinan[0].stem[5:]}", QMessageBox.ButtonRole.AcceptRole) if salinan else None
         ya = kotak.addButton("Mulai dengan data kosong", QMessageBox.ButtonRole.AcceptRole)
         kotak.setEscapeButton(kotak.addButton("Keluar", QMessageBox.ButtonRole.RejectRole))
         kotak.exec()
-        if kotak.clickedButton() is not ya:
+        if kotak.clickedButton() not in (ya, pakai):
             return None
         inti.sisihkan_data_rusak()
+        if pakai and kotak.clickedButton() is pakai:
+            inti.pakai_salinan(salinan[0])
         return inti.Gudang()
 
 
@@ -1880,6 +1940,10 @@ def utama():
     except Exception as e:
         QMessageBox.critical(None, "Data tidak bisa dibuka", f"{inti.folder_data()}\n\n{e}")
         return 1
+    try:
+        g.salin_otomatis()
+    except Exception as e:  # gagal menyalin tidak boleh menghalangi aplikasi terbuka
+        catat_galat(type(e), e, e.__traceback__)
     j = Jendela(g)
     j.show()
     kode = app.exec()
