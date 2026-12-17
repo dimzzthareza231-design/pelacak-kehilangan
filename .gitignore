@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Hasil kemasan; .exe dibagikan lewat Releases
+build/
+dist/
+*.exe
+
+# Data kasus pribadi, jangan pernah diunggah
+data.db
+data-rusak*.db
+bukti/
+hasil/
+*.zip
+*.pdf
+galat*.txt
+*.lock
