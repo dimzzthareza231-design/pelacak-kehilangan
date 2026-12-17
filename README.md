@@ -93,3 +93,9 @@ Hasil pencarian dan pemindai sering keliru. Anggap sebagai petunjuk, bukan bukti
 ## Alat pihak ketiga
 
 Diunduh terpisah dari sumber resminya dan tunduk pada lisensinya masing-masing: [Sherlock](https://github.com/sherlock-project/sherlock), [Maigret](https://github.com/soxoj/maigret), [Holehe](https://github.com/megadose/holehe), [Ignorant](https://github.com/megadose/ignorant), [PhoneInfoga](https://github.com/sundowndev/phoneinfoga), [ExifTool](https://exiftool.org), [ddgs](https://github.com/deedy5/ddgs).
+
+## Lisensi
+
+Pelacak Kehilangan dilisensikan di bawah [GNU General Public License v3.0](LICENSE). Anda boleh memakai, mengubah, dan membagikannya, asalkan versi yang dibagikan juga membuka kode sumbernya dengan lisensi yang sama. Aplikasi ini disediakan tanpa jaminan apa pun.
+
+Aplikasi ini memakai [PyQt6](https://www.riverbankcomputing.com/software/pyqt/), yang juga berlisensi GPL-3.0.
