@@ -8,18 +8,19 @@ import traceback
 from datetime import datetime
 from urllib.parse import parse_qs, quote_plus, urlsplit
 
-from PyQt6.QtCore import QEvent, QLockFile, QMarginsF, QObject, QSize, Qt, QUrl, pyqtSignal
-from PyQt6.QtGui import QDesktopServices, QImageReader, QPageLayout, QPageSize, QPdfWriter, QTextDocument
+from PyQt6.QtCore import QEvent, QLockFile, QMarginsF, QObject, QSize, Qt, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QImageReader, QKeySequence, QPageLayout, QPageSize, QPdfWriter, QShortcut, QTextDocument
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox,
     QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QStackedWidget, QTableWidget, QTableWidgetItem,
-    QProgressBar, QTextBrowser, QListWidgetItem,     QVBoxLayout, QWidget,
+    QProgressBar, QTextBrowser, QListWidgetItem, QToolTip, QVBoxLayout, QWidget,
 )
 
 import alat
 import cctv
 import inti
+import jalan
 import jelajah
 import osint
 import osiris
@@ -85,6 +86,15 @@ LANGKAH = [
 KHUSUS_JENIS = {"plat": ["Sepeda motor"], "rangka": ["Sepeda motor"], "mesin": ["Sepeda motor"], "imei": ["HP"],
                 "seri": ["HP", "Laptop", "Lainnya"]}
 
+# Jalan pintas tiap langkah: (tulisan tombol, nama halaman atau alamat).
+BANTUAN = {
+    "lapor": ("Siapkan berkas laporan", "Berkas laporan"), "dokumen": ("Buka data barang", "Barang hilang"),
+    "blokir_stnk": ("Buat PDF ringkasan", "Berkas laporan"), "asuransi": ("Buat PDF ringkasan", "Berkas laporan"),
+    "hp": ("Buka Temukan HP saya", "https://www.google.com/android/find"), "akun": ("Cek rekening", "https://cekrekening.id"),
+    "cctv": ("Buat surat CCTV", "CCTV publik"), "sebar": ("Buat selebaran", "Berkas laporan"),
+    "pantau": ("Cari iklan sekarang", "Cari internet"),
+}
+
 LAYANAN = [
     ("Google: Temukan HP saya", "https://www.google.com/android/find"),
     ("Apple: Temukan iPhone", "https://www.icloud.com/find"),
@@ -126,7 +136,7 @@ def kartu():
     f = QFrame()
     f.setObjectName("kartu")
     tata = QVBoxLayout(f)
-    tata.setContentsMargins(0, 18, 0, 10)
+    tata.setContentsMargins(20, 16, 20, 16)
     tata.setSpacing(11)
     return f, tata
 
@@ -334,14 +344,17 @@ class Halaman(QWidget):
         self.jendela, self.g = jendela, jendela.g
         self.setObjectName("halaman")
         self.tata = QVBoxLayout(self)
-        self.tata.setContentsMargins(36, 28, 36, 28)
+        self.tata.setContentsMargins(32, 12, 32, 28)
         self.tata.setSpacing(14)
         self.setMaximumWidth(1180)
-        kepala = QVBoxLayout()
+        atas = QWidget()
+        atas.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        kepala = QVBoxLayout(atas)
+        kepala.setContentsMargins(0, 0, 0, 0)
         kepala.setSpacing(3)
         kepala.addWidget(label(judul, "judul"))
         kepala.addWidget(label(sub, "sub"))
-        self.tata.addLayout(kepala)
+        self.tata.addWidget(atas)
 
     def segarkan(self):
         pass
@@ -367,45 +380,65 @@ def sejak(waktu, kini=None):
 class HalamanRingkasan(Halaman):
     def __init__(self, j):
         super().__init__(j, "Ringkasan", "Posisi kasus Anda dan langkah berikutnya.")
+        self.batang = None  # disaring di eventFilter sebelum dibuat
         self.papan = tema.Papan()
         isi = QHBoxLayout(self.papan)
-        isi.setContentsMargins(34, 30, 34, 30)
-        isi.setSpacing(30)
+        isi.setContentsMargins(28, 24, 28, 34)
+        isi.setSpacing(26)
         kiri = QVBoxLayout()
         kiri.setSpacing(8)
         self.plat = tema.Plat()
+        self.plat.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.plat.setToolTip("Klik untuk menyalin plat nomor")
+        self.plat.installEventFilter(self)
         self.nama = label("", "papanJudul")
         self.hilang = label("", "papanTeks")
-        kiri.addStretch()
         for w in (self.plat, self.nama, self.hilang):
             kiri.addWidget(w)
         kiri.addStretch()
         kanan = QVBoxLayout()
-        kanan.setSpacing(8)
-        self.petunjuk_langkah = label("", "papanTeks")
-        self.langkah = label("", "papanLangkah")
-        self.aksi_langkah = tombol("", self.kerjakan)
-        self.aksi_langkah.setObjectName("marka")
+        kanan.setSpacing(2)
+        self.hitung = label("", "hitung")
+        self.hitung_ket = label("", "papanTeks")
+        for w in (self.hitung, self.hitung_ket):
+            w.setAlignment(Qt.AlignmentFlag.AlignRight)
+            kanan.addWidget(w)
         kanan.addStretch()
-        kanan.addWidget(self.petunjuk_langkah)
-        kanan.addWidget(self.langkah)
-        kanan.addSpacing(6)
-        kanan.addWidget(self.aksi_langkah, 0, Qt.AlignmentFlag.AlignLeft)
-        kanan.addStretch()
-        isi.addLayout(kiri, 1)
-        isi.addLayout(kanan, 1)
+        isi.addLayout(kiri, 3)
+        isi.addLayout(kanan, 2)
         self.tata.addWidget(self.papan)
+        self.sejak_hilang = None
+        self.detak = QTimer(self)
+        self.detak.timeout.connect(self.hitung_ulang)
+
+        f, t = kartu()
+        self.kemajuan = label("", "bagian")
+        t.addWidget(self.kemajuan)
+        self.jalan = jalan.Jalan([teks for _, teks in LANGKAH])
+        self.jalan.dipilih.connect(self.pilih_langkah)
+        self.jalan.ditandai.connect(self.tandai)
+        t.addWidget(self.jalan)
+        self.petunjuk_langkah = label("", "sub")
+        self.langkah = label("", "langkahTeks")
+        t.addWidget(self.petunjuk_langkah)
+        t.addWidget(self.langkah)
+        baris = QHBoxLayout()
+        self.aksi_langkah = tombol("", self.kerjakan, True)
+        self.bantuan = tombol("", self.bantu)
+        baris.addWidget(self.aksi_langkah)
+        baris.addWidget(self.bantuan)
+        baris.addStretch()
+        t.addLayout(baris)
+        self.tata.addWidget(f)
+        self.pilihan_langkah = None
 
         bawah = QHBoxLayout()
-        bawah.setSpacing(40)
+        bawah.setSpacing(14)
         f, t = kartu()
-        f.setStyleSheet("#kartu { border: 0; }")
-        self.kemajuan = label("", "bagian")
-        self.batang = QProgressBar()
-        self.batang.setTextVisible(False)
-        self.batang.setFixedHeight(8)
-        self.batang.setMaximum(len(LANGKAH))
-        t.addWidget(self.kemajuan)
+        t.addWidget(label("Semua langkah", "bagian"))
+        # Lebar pembatas ini dipakai untuk melipat teks kotak centang.
+        self.batang = QFrame()
+        self.batang.setFixedHeight(1)
         t.addWidget(self.batang)
         daftar = QVBoxLayout()
         daftar.setSpacing(0)
@@ -425,19 +458,31 @@ class HalamanRingkasan(Halaman):
         bawah.addWidget(f, 5)
 
         f, t = kartu()
-        f.setStyleSheet("#kartu { border: 0; }")
         t.addWidget(label("Isi kasus", "bagian"))
-        kisi = QGridLayout()
-        kisi.setVerticalSpacing(9)
+        baris_angka = QVBoxLayout()
+        baris_angka.setSpacing(0)
         self.angka = {}
-        for i, (kunci, nama) in enumerate((("rugi", "Nilai belum kembali"), ("barang", "Barang dicari"),
-                                           ("petunjuk", "Petunjuk terkumpul"), ("nomor", "Nomor dicatat"),
-                                           ("layak", "Iklan layak dicek"), ("cari", "Terakhir mencari"))):
+        for kunci, nama, tujuan in (("rugi", "Nilai belum kembali", "Barang hilang"), ("barang", "Barang dicari", "Barang hilang"),
+                                    ("petunjuk", "Petunjuk terkumpul", "Petunjuk"), ("nomor", "Nomor dicatat", "Nomor telepon"),
+                                    ("layak", "Iklan layak dicek", "Cari internet"), ("cari", "Terakhir mencari", "Cari internet")):
+            w = tombol("", lambda n=tujuan: self.jendela.buka_halaman(n))
+            w.setObjectName("baris")
+            w.setMinimumHeight(40)
+            w.setCursor(Qt.CursorShape.PointingHandCursor)
+            w.setAccessibleName(f"{nama}, buka {tujuan}")
+            dalam = QHBoxLayout(w)
+            dalam.setContentsMargins(4, 0, 4, 0)
             self.angka[kunci] = label("", "angka")
-            self.angka[kunci].setAlignment(Qt.AlignmentFlag.AlignRight)
-            kisi.addWidget(label(nama), i, 0)
-            kisi.addWidget(self.angka[kunci], i, 1)
-        t.addLayout(kisi)
+            self.angka[kunci].setWordWrap(False)
+            judul = label(nama)
+            judul.setWordWrap(False)
+            for anak in (judul, self.angka[kunci]):
+                anak.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            dalam.addWidget(judul)
+            dalam.addStretch()
+            dalam.addWidget(self.angka[kunci])
+            baris_angka.addWidget(w)
+        t.addLayout(baris_angka)
         t.addSpacing(14)
         t.addWidget(label("Layanan resmi", "bagian"))
         tautan = QVBoxLayout()
@@ -453,9 +498,13 @@ class HalamanRingkasan(Halaman):
         self.tata.addStretch()
 
     def eventFilter(self, objek, e):
-        # Batang kemajuan selebar kolomnya, jadi perubahan ukurannya menandai lebar baru yang sudah pasti.
+        # Pembatas selebar kolomnya, jadi perubahan ukurannya menandai lebar baru yang sudah pasti.
         if objek is self.batang and e.type() == QEvent.Type.Resize:
             self.lipat_langkah()
+        elif objek is self.plat and e.type() == QEvent.Type.MouseButtonRelease:
+            QApplication.clipboard().setText(self.plat.teks)
+            self.plat.setToolTip("Plat disalin")
+            QToolTip.showText(e.globalPosition().toPoint(), "Plat disalin", self.plat)
         return super().eventFilter(objek, e)
 
     def lipat_langkah(self):
@@ -473,19 +522,67 @@ class HalamanRingkasan(Halaman):
 
     def simpan_langkah(self):
         self.g.atur("langkah", [k for k, c in self.centang.items() if c.isChecked()])
+        self.pilihan_langkah = None  # lanjut ke langkah berikutnya yang belum beres
         self.segarkan()
 
     def berikutnya(self):
         return next((k for k, c in self.centang.items() if not c.isChecked()), None)
 
+    def terpilih(self):
+        """Kunci langkah yang sedang ditampilkan di bawah jalan."""
+        return self.pilihan_langkah or self.berikutnya() or LANGKAH[-1][0]
+
+    def pilih_langkah(self, i):
+        self.pilihan_langkah = LANGKAH[i][0]
+        self.tampilkan_langkah()
+
+    def tandai(self, i):
+        if self.ada_barang:
+            c = self.centang[LANGKAH[i][0]]
+            c.setChecked(not c.isChecked())
+
     def kerjakan(self):
         if not self.ada_barang:
             self.jendela.buka_halaman("Barang hilang")
             self.jendela.halaman[1][1].tambah()
-        elif self.berikutnya():
-            self.centang[self.berikutnya()].setChecked(True)
         else:
-            self.jendela.buka_halaman("Cari internet")
+            c = self.centang[self.terpilih()]
+            c.setChecked(not c.isChecked())
+
+    def bantu(self):
+        _, tujuan = BANTUAN[self.terpilih()]
+        buka(tujuan) if tujuan.startswith("https://") else self.jendela.buka_halaman(tujuan)
+
+    def tampilkan_langkah(self):
+        kunci = self.terpilih()
+        i = [k for k, _ in LANGKAH].index(kunci)
+        beres = self.centang[kunci].isChecked()
+        self.jalan.atur([c.isChecked() for c in self.centang.values()], i)
+        self.petunjuk_langkah.setVisible(self.ada_barang)
+        self.bantuan.setVisible(self.ada_barang)
+        if not self.ada_barang:
+            self.langkah.setText("Catat barang yang hilang untuk mulai berjalan.")
+            self.aksi_langkah.setText("Catat barang pertama")
+            return
+        status = "sudah selesai" if beres else "langkah berikutnya" if kunci == self.berikutnya() else "belum dikerjakan"
+        if not self.berikutnya():
+            status = "semua langkah selesai, teruskan memantau iklan"
+        self.petunjuk_langkah.setText(f"Patok {i + 1}: {status}")
+        self.langkah.setText(dict(LANGKAH)[kunci])
+        self.aksi_langkah.setText("Batalkan tanda selesai" if beres else "Tandai selesai")
+        self.bantuan.setText(BANTUAN[kunci][0])
+
+    def hitung_ulang(self):
+        if self.sejak_hilang:
+            self.hitung.setText(jalan.lama(self.sejak_hilang))
+
+    def showEvent(self, e):
+        self.detak.start(1000)
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        self.detak.stop()
+        super().hideEvent(e)
 
     def segarkan(self):
         semua = self.g.daftar("barang")
@@ -498,8 +595,7 @@ class HalamanRingkasan(Halaman):
         self.angka["layak"].setText(str(cari.get("layak", 0)))
         self.angka["cari"].setText(sejak(cari.get("waktu")))
         n = sum(c.isChecked() for c in self.centang.values())
-        self.kemajuan.setText(f"{n} dari {len(LANGKAH)} langkah selesai")
-        self.batang.setValue(n)
+        self.kemajuan.setText(f"Jalan penanganan: {n} dari {len(LANGKAH)} langkah selesai")
 
         self.ada_barang = bool(semua)
         utama = next((b for b in dicari if b.get("plat")), dicari[0] if dicari else None)
@@ -517,18 +613,13 @@ class HalamanRingkasan(Halaman):
         else:
             self.nama.setText("Mulai dari barang yang hilang")
             self.hilang.setText("Plat, nomor rangka, dan fotonya dipakai di semua pencarian dan berkas laporan.")
-        self.petunjuk_langkah.setVisible(self.ada_barang)
-        self.langkah.setVisible(self.ada_barang)
-        if not self.ada_barang:
-            self.aksi_langkah.setText("Catat barang pertama")
-        elif self.berikutnya():
-            self.petunjuk_langkah.setText("Langkah berikutnya")
-            self.langkah.setText(dict(LANGKAH)[self.berikutnya()])
-            self.aksi_langkah.setText("Tandai selesai")
-        else:
-            self.petunjuk_langkah.setText("Semua langkah selesai")
-            self.langkah.setText(f"Teruskan memantau iklan setiap hari. Pencarian terakhir: {sejak(cari.get('waktu')).lower()}.")
-            self.aksi_langkah.setText("Cari internet")
+        self.sejak_hilang = jalan.waktu_hilang(k.get("waktu")) if utama else None
+        self.hitung.setVisible(bool(self.sejak_hilang))
+        self.hitung_ket.setVisible(bool(utama))
+        self.hitung_ket.setText("sejak hilang" if self.sejak_hilang else
+                                "Isi Waktu kejadian di Berkas laporan\nagar lamanya hilang terhitung.")
+        self.hitung_ulang()
+        self.tampilkan_langkah()
 
 
 class HalamanTabel(Halaman):
@@ -537,6 +628,7 @@ class HalamanTabel(Halaman):
     def __init__(self, j, judul, sub, jenis, satuan, kolom, tampil, kosong, tambahan=()):
         super().__init__(j, judul, sub)
         self.jenis, self.satuan, self.kolom, self.tampil = jenis, satuan, kolom, tampil
+        self.linimasa = None
         baris = QHBoxLayout()
         baris.addWidget(tombol(f"Tambah {satuan}", self.tambah, True, "tambah"))
         self.perlu_pilihan = [tombol("Ubah", self.ubah), tombol("Hapus", self.hapus)]
@@ -554,7 +646,15 @@ class HalamanTabel(Halaman):
         self.tata.addWidget(self.tabel, 1)
         self.tata.addStretch()
 
+    def pasang_linimasa(self):
+        self.linimasa = jalan.Linimasa()
+        self.linimasa.dipilih.connect(self.tabel.selectRow)
+        self.tata.insertWidget(self.tata.indexOf(self.tabel), self.linimasa)
+
     def atur_tombol(self):
+        if self.linimasa:
+            self.linimasa.pilih = self.tabel.currentRow() if self.tabel.selectedItems() else -1
+            self.linimasa.update()
         for b in self.perlu_pilihan:
             b.setEnabled(self.terpilih() is not None)
 
@@ -576,6 +676,8 @@ class HalamanTabel(Halaman):
                 self.tabel.setItem(r, c, sel)
         self.kosong.setVisible(not self.data)
         self.tabel.setVisible(bool(self.data))
+        if self.linimasa:
+            self.linimasa.atur(self.data, jalan.waktu_hilang(self.g.ambil("kejadian", {}).get("waktu")))
         for b in self.perlu_pilihan:
             b.setVisible(bool(self.data))
         self.atur_tombol()
@@ -1060,9 +1162,7 @@ class HalamanInternet(Halaman):
         baris.addStretch()
         t.addLayout(baris)
         self.status = label("", "sub")
-        self.batang = QProgressBar()
-        self.batang.setTextVisible(False)
-        self.batang.setFixedHeight(6)
+        self.batang = jalan.JalurCari()
         self.batang.hide()
         t.addWidget(self.status)
         t.addWidget(self.batang)
@@ -1115,6 +1215,7 @@ class HalamanInternet(Halaman):
         self.tata.addWidget(self.rincian)
         self.tata.addWidget(label("Yang terjangkau hanya halaman publik yang diindeks mesin pencari. Akun privat, grup tertutup, dan isi "
                                   "yang butuh login tidak ikut tercari. Serahkan temuan ke penyidik; jangan mendatangi penjualnya sendiri.", "sub"))
+        self.tata.addStretch()  # tanpa ini, halaman kosong meregang tidak rata
         self.hasil, self.tampil, self.pekerja, self.catatan_akhir, self.dimuat = [], [], None, [], False
         self.sinyal = Sinyal()
         self.sinyal.baris.connect(self.terima)
@@ -1681,6 +1782,8 @@ class Jendela(QMainWindow):
         self.setMinimumSize(960, 600)
         self.sinyal_versi = Sinyal()
         self.sinyal_versi.selesai.connect(self.hasil_pembaruan)
+        self.palet = jalan.Palet(self, self.isi_palet)
+        QShortcut(QKeySequence("Ctrl+K"), self, self.buka_palet)
         self.bangun()
 
     def bangun(self):
@@ -1708,6 +1811,7 @@ class Jendela(QMainWindow):
              ("Sumber", lambda d: d.get("sumber")), ("Keyakinan", lambda d: d.get("keyakinan"))],
             "Belum ada petunjuk.",
             [("Lihat di peta", self.peta), ("Buka tautan", self.tautan)])
+        petunjuk.pasang_linimasa()
         self.halaman = [("Ringkasan", HalamanRingkasan(self)), ("Barang hilang", barang), ("Nomor telepon", nomor),
                         ("Petunjuk", petunjuk), ("Cari barang", HalamanCari(self)),
                         ("OSINT", HalamanOsint(self)), ("CCTV publik", HalamanCctv(self)),
@@ -1732,7 +1836,7 @@ class Jendela(QMainWindow):
             kepala.setFlags(Qt.ItemFlag.NoItemFlags)
             self.menu.addItem(kepala)
             for nama, gambar in isi:
-                b = QListWidgetItem(tema.ikon(gambar, tema.REDUP, tema.RAMBU), nama)
+                b = QListWidgetItem(tema.ikon(gambar, "#9AA5AD", tema.MARKA), nama)
                 b.setData(Qt.ItemDataRole.UserRole, urutan[nama])
                 self.menu.addItem(b)
                 self.butir[nama] = b
@@ -1762,9 +1866,57 @@ class Jendela(QMainWindow):
         tata.setContentsMargins(0, 0, 0, 0)
         tata.setSpacing(0)
         tata.addWidget(samping)
-        tata.addWidget(self.tumpuk, 1)
+        kanan = QVBoxLayout()
+        kanan.setSpacing(0)
+        atas = QFrame()
+        atas.setObjectName("atas")
+        baris = QHBoxLayout(atas)
+        baris.setContentsMargins(32, 14, 32, 2)
+        cepat = tombol("Cari halaman, barang, plat, nomor, atau petunjuk    (Ctrl+K)", self.buka_palet, ikon="cari")
+        cepat.setObjectName("cariCepat")
+        cepat.setMaximumWidth(620)
+        cepat.setCursor(Qt.CursorShape.PointingHandCursor)
+        baris.addWidget(cepat, 1)
+        baris.addStretch()
+        kanan.addWidget(atas)
+        kanan.addWidget(self.tumpuk, 1)
+        tata.addLayout(kanan, 1)
         self.setCentralWidget(pusat)
         self.buka_halaman("Ringkasan")
+
+    def buka_palet(self):
+        self.palet.buka()
+
+    def buka_catatan(self, halaman, id_):
+        """Buka halaman daftar dan sorot catatan yang dipilih."""
+        self.buka_halaman(halaman)
+        h = dict(self.halaman)[halaman]
+        h.segarkan()
+        h.tabel.selectRow(next((i for i, d in enumerate(h.data) if d["id"] == id_), -1))
+
+    def tambah_catatan(self, halaman):
+        self.buka_halaman(halaman)
+        dict(self.halaman)[halaman].tambah()
+
+    def isi_palet(self, teks):
+        """Daftar (judul, keterangan, kata_kunci, aksi). Kata kunci None berarti selalu tampil."""
+        hasil = [(nama, "Halaman", nama.lower(), lambda n=nama: self.buka_halaman(n)) for nama, _ in self.halaman]
+        for jenis, halaman, judul in (("barang", "Barang hilang", "nama"), ("petunjuk", "Petunjuk", "judul"),
+                                      ("nomor", "Nomor telepon", "nomor")):
+            for d in self.g.daftar(jenis):
+                kunci = " ".join(str(v) for k, v in d.items() if k not in ("id", "lampiran") and v).lower()
+                ket = " · ".join(x for x in (halaman, d.get("plat") or d.get("lokasi") or d.get("kaitan")) if x)
+                hasil.append((d[judul], ket, kunci, lambda h=halaman, i=d["id"]: self.buka_catatan(h, i)))
+        for halaman, satuan in (("Barang hilang", "barang"), ("Petunjuk", "petunjuk"), ("Nomor telepon", "nomor")):
+            hasil.append((f"Tambah {satuan}", "Aksi", f"tambah {satuan} baru", lambda h=halaman: self.tambah_catatan(h)))
+        if teks:
+            jenis = osint.kenali(teks)
+            barang = jenis in (None, "Nama / nama toko") or (jenis == "Username" and not teks.startswith("@"))
+            hasil.append((f"Cari “{teks}” di internet", "Langsung menjalankan pencarian", None,
+                          lambda: self.cari_internet(teks, jelajah.JENIS_BARANG if barang else jenis)))
+            if jenis and jenis != "Tautan / iklan":
+                hasil.append((f"Telusuri “{teks}” di OSINT", jenis, None, lambda: self.telusuri_osint(teks, jenis)))
+        return hasil
 
     def telusuri_osint(self, nilai, jenis):
         """Teruskan jejak dari halaman lain ke OSINT."""
