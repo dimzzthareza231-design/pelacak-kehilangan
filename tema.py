@@ -13,6 +13,9 @@ GARIS = "#DCE3DF"
 HALUS = "#F3F7F5"
 PILIH = "#E0ECE6"
 MERAH = "#B3261E"
+ASPAL = "#20272D"
+ASPAL_2 = "#303A42"
+BETON = "#EEF0ED"
 
 WARNA_STATUS = {
     "Masih dicari": MERAH, "Terlihat / terlacak": "#B97A00", "Sudah kembali": "#1B7F4F",
@@ -137,18 +140,18 @@ class Plat(QWidget):
 
 
 class Papan(QFrame):
-    """Papan penunjuk jalan: hijau dengan garis tepi putih di dalam."""
+    """Bentang aspal dengan garis marka putus-putus di tepi bawah."""
 
     def paintEvent(self, _):
         lukis = QPainter(self)
         lukis.setRenderHint(QPainter.RenderHint.Antialiasing)
         kotak = QRectF(self.rect())
         lukis.setPen(Qt.PenStyle.NoPen)
-        lukis.setBrush(QColor(RAMBU))
-        lukis.drawRoundedRect(kotak, 16, 16)
-        lukis.setBrush(Qt.BrushStyle.NoBrush)
-        lukis.setPen(QPen(QColor("white"), 2.5))
-        lukis.drawRoundedRect(kotak.adjusted(8, 8, -8, -8), 10, 10)
+        lukis.setBrush(QColor(ASPAL))
+        lukis.drawRoundedRect(kotak, 14, 14)
+        lukis.setBrush(QColor(MARKA))
+        for x in range(24, self.width() - 44, 46):
+            lukis.drawRect(QRectF(x, self.height() - 13, 26, 4))
 
 
 def gaya(folder):
@@ -159,28 +162,44 @@ def gaya(folder):
     pixmap("bawah", REDUP, 14, 2.4, 2).save(f"{folder}/bawah@2x.png")
     return f"""
 * {{ font-family: 'Segoe UI'; font-size: 10pt; color: {TINTA}; }}
-QMainWindow, QDialog, QMessageBox, #halaman, QScrollArea, QStackedWidget {{ background: white; }}
+QDialog, QMessageBox {{ background: white; }}
+QMainWindow, #halaman, QScrollArea, QStackedWidget {{ background: {BETON}; }}
+QDialog #halaman, QDialog QScrollArea {{ background: white; }}
 QToolTip {{ background: {TINTA}; color: white; border: 0; padding: 5px 8px; }}
 
-#samping {{ background: {HALUS}; border-right: 1px solid {GARIS}; }}
-#merek {{ font-family: 'Bahnschrift'; font-size: 14pt; font-weight: 600; color: {RAMBU}; }}
+#samping {{ background: {ASPAL}; }}
+#merek {{ font-family: 'Bahnschrift'; font-size: 14pt; font-weight: 600; color: white; }}
 #menu {{ background: transparent; border: 0; outline: 0; }}
-#menu::item {{ padding: 8px 10px; border-radius: 7px; margin: 1px 0; }}
-#menu::item:hover:!selected {{ background: #E9F0EC; }}
-#menu::item:selected {{ background: {PILIH}; color: {RAMBU_TUA}; font-weight: 600; }}
-#menu::item:disabled {{ color: {REDUP}; background: transparent; padding: 14px 10px 4px 10px; }}
+#menu::item {{ padding: 5px 9px; border-left: 4px solid transparent; border-radius: 7px; margin: 1px 0; color: #C6CED4; }}
+#menu::item:hover:!selected {{ background: {ASPAL_2}; color: white; }}
+#menu::item:selected {{ background: {ASPAL_2}; border-left: 4px solid {MARKA}; color: white; font-weight: 600; }}
+#menu::item:disabled {{ color: #7F8C96; background: transparent; padding: 8px 9px 2px 9px; }}
+
+#atas {{ background: {BETON}; }}
+QPushButton#cariCepat {{ background: white; border: 1px solid {GARIS}; border-radius: 10px; color: {REDUP};
+  text-align: left; padding: 9px 14px; }}
+QPushButton#cariCepat:hover {{ border-color: {ASPAL}; color: {TINTA}; }}
+#palet {{ background: {ASPAL}; border: 1px solid #55616B; }}
+#palet QLineEdit {{ font-size: 13pt; padding: 10px 12px; border: 2px solid {MARKA}; }}
+#palet QListWidget {{ background: transparent; border: 0; outline: 0; }}
+#palet QListWidget::item {{ color: #D5DCE1; border-radius: 7px; padding: 4px 8px; }}
+#palet QListWidget::item:selected {{ background: {MARKA}; color: {TINTA}; }}
 
 #judul {{ font-family: 'Bahnschrift'; font-size: 23pt; font-weight: 600; }}
 #bagian {{ font-family: 'Bahnschrift'; font-size: 13.5pt; font-weight: 600; }}
 #sub {{ color: {REDUP}; }}
-#kartu {{ background: transparent; border: 0; border-top: 1px solid {GARIS}; }}
-#samping #tautan {{ color: {REDUP}; font-size: 9pt; }}
+#kartu {{ background: white; border: 1px solid {GARIS}; border-radius: 12px; }}
+#samping #tautan {{ color: #9AA5AD; font-size: 9pt; }}
 #angka {{ font-family: 'Bahnschrift'; font-size: 15pt; font-weight: 600; }}
-#kosong {{ background: {HALUS}; border-radius: 10px; padding: 30px; font-size: 11pt; color: {REDUP}; }}
+#kosong {{ background: white; border-radius: 10px; padding: 30px; font-size: 11pt; color: {REDUP}; }}
 
 #papanJudul {{ font-family: 'Bahnschrift'; font-size: 19pt; font-weight: 600; color: white; }}
-#papanTeks {{ color: #D5E8DF; }}
-#papanLangkah {{ font-family: 'Bahnschrift'; font-size: 13pt; color: white; }}
+#papanTeks {{ color: #C6CED4; }}
+#hitung {{ font-family: 'Bahnschrift'; font-size: 30pt; font-weight: 600; color: {MARKA}; }}
+#langkahTeks {{ font-family: 'Bahnschrift'; font-size: 13.5pt; }}
+QPushButton#baris {{ background: transparent; border: 1px solid transparent; border-bottom-color: {GARIS}; border-radius: 0; }}
+QPushButton#baris:hover {{ background: {HALUS}; }}
+QPushButton#baris:focus {{ border: 1px solid {RAMBU}; }}
 QPushButton#marka {{ background: {MARKA}; border: 1px solid {MARKA}; color: {TINTA}; font-weight: 600; }}
 QPushButton#marka:hover {{ background: #FFD65E; }}
 QPushButton#marka:focus {{ border: 1px solid white; }}
@@ -216,7 +235,7 @@ QCheckBox:checked {{ color: {REDUP}; }}
 QProgressBar {{ background: {PILIH}; border: 0; border-radius: 4px; }}
 QProgressBar::chunk {{ background: {RAMBU}; border-radius: 4px; }}
 
-QTableWidget {{ background: white; border: 0; outline: 0; selection-background-color: {PILIH}; selection-color: {TINTA}; }}
+QTableWidget {{ background: white; border: 1px solid {GARIS}; border-radius: 10px; outline: 0; selection-background-color: {PILIH}; selection-color: {TINTA}; }}
 QTableWidget::item {{ padding: 0 10px; border-bottom: 1px solid #EAEFEC; }}
 QTableWidget::item:selected {{ background: {PILIH}; color: {TINTA}; }}
 QHeaderView {{ background: white; }}
